@@ -1,11 +1,13 @@
-from flask import Flask, request, redirect, session, render_template, url_for, jsonify
+from flask import Flask, request, redirect, session, render_template, url_for, jsonify, send_file
 from datetime import datetime, timedelta
 from threading import Lock
 import json
 import os
 
+from prc import gen_prc
 
-VER = 'v1.6'
+
+VER = 'v1.7'
 app = Flask(__name__)
 app.secret_key = os.environ["SECRET_KEY"]
 app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(days=30)
@@ -101,18 +103,24 @@ def send_plate():
     return redirect(url_for("index"))
 
 
-@app.route("/wait_busy")
+@app.route("/wait_busy", methods=["GET"])
 def check_busy():
-    # Проверка очереди
     global busy
-
     with trade_lock:
-        # Если занято вернуть статус 1
         if busy:
-            return {"status": 1}
-        # Если свободно вернуть статус 2 и занять место
+            return jsonify(status=1), 409
         busy = True
-        return {"status": 200}
+    return send_file(os.path.join(app.root_path, "prc.json")), 200
+
+
+@app.route("/prc_json")
+def send_prc_json():
+    return send_file("prc.json", as_attachment=False)
+
+
+@app.route("/prc_json_text")
+def send_prc_text():
+    return send_file("prc.txt", as_attachment=False)
 
 
 @app.route("/flag_busy")
@@ -146,6 +154,8 @@ def receive_json():
 
     with open(f'data/{vds}-{filename}.json', 'w', encoding='utf-8') as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
+
+    gen_prc(data)
 
     # Освободить место
     global busy
