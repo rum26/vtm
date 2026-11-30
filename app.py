@@ -7,7 +7,7 @@ import os
 from prc import gen_prc
 
 
-VER = 'v1.7'
+VER = 'v1.8'
 app = Flask(__name__)
 app.secret_key = os.environ["SECRET_KEY"]
 app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(days=30)
@@ -108,7 +108,7 @@ def check_busy():
     global busy
     with trade_lock:
         if busy:
-            return jsonify(status=1), 409
+            return {}, 409
         busy = True
     return send_file(os.path.join(app.root_path, "prc.json")), 200
 
@@ -118,7 +118,7 @@ def send_prc_json():
     return send_file("prc.json", as_attachment=False)
 
 
-@app.route("/prc_json_text")
+@app.route("/prc_text")
 def send_prc_text():
     return send_file("prc.txt", as_attachment=False)
 
