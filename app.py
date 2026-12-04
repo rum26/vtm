@@ -1,13 +1,33 @@
 from flask import Flask, request, redirect, session, render_template, url_for, jsonify, send_file
 from datetime import datetime, timedelta
+from dotenv import load_dotenv
 from threading import Lock
+import requests
 import json
 import os
 
 from prc import gen_prc
 
+VER = 'v1.9'
 
-VER = 'v1.8'
+
+if not os.path.exists('.env'):
+    token = input('TOKEN:').strip()
+    chat_msg = input('CHAT_MSG_ID:').strip()
+    chat_vds = input('CHAT_VDS_ID:').strip()
+    with open('.env', 'w', encoding='utf-8') as file:
+        file.write(f'TOKEN={token}\n'
+                   f'CHAT_MSG_ID={chat_msg}\n'
+                   f'CHAT_VDS_ID={chat_vds}')
+    print(f'Создан файл .env')
+
+
+load_dotenv(override=True)
+
+TOKEN = os.environ["TOKEN"]
+CHAT_MSG_ID = os.environ["CHAT_MSG_ID"]
+CHAT_VDS_ID = os.environ["CHAT_VDS_ID"]
+
 app = Flask(__name__)
 app.secret_key = os.environ["SECRET_KEY"]
 app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(days=30)
@@ -23,6 +43,11 @@ with open('plates.json', 'r', encoding='utf-8') as file:
 def save_data():
     with open('plates.json', 'w', encoding="utf-8") as f:
         json.dump(Data, f, ensure_ascii=False, indent=2)
+
+
+def escape_markdown_v2(text):
+    special_chars = r'_[]()>#+-~=|{}.!\\'
+    return ''.join(f'\\{c}' if c in special_chars else c for c in text)
 
 
 @app.route("/")
@@ -57,6 +82,53 @@ def login():
             return redirect(url_for("index"))
         return render_template("login.html")
     return render_template("login.html")
+
+
+@app.route("/edit_message", methods=["POST"])
+def edit_message():
+    response = request.get_json(silent=True)
+    text = response["text"]
+    message_id = response["msg_id"]
+    chat = response["chat"]
+    text = escape_markdown_v2(text)
+
+    url = f"https://api.telegram.org/bot{TOKEN}/editMessageText"
+
+    if chat == "srv":
+        chat_id = CHAT_VDS_ID
+    else:
+        chat_id = CHAT_MSG_ID
+
+    requests.post(
+        url,
+        data={
+            "chat_id": chat_id,
+            "message_id": message_id,
+            "text": text,
+            "parse_mode": "MarkdownV2",
+        },
+        timeout=10,
+    )
+    return jsonify({"status": "ok"}), 200
+
+
+@app.route("/send_message", methods=["POST"])
+def send_message():
+    response = request.get_json(silent=True)
+    text = response["text"]
+    text = escape_markdown_v2(text)
+    url = f"https://api.telegram.org/bot{TOKEN}/sendMessage"
+    response = requests.post(
+        url,
+        data={
+            "chat_id": CHAT_MSG_ID,
+            "text": text,
+            "parse_mode": "MarkdownV2",
+        },
+        timeout=10,
+    )
+
+    return jsonify({"msg_id": response.json()["result"]["message_id"]}), 200
 
 
 @app.route("/logout")
