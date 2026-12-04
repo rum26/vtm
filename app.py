@@ -190,9 +190,9 @@ def send_prc_json():
     return send_file("prc.json", as_attachment=False)
 
 
-@app.route("/esb_data")
+@app.route("/data_esb")
 def send_esb_data():
-    return send_file("esb_data.json", as_attachment=False)
+    return send_file("data_esb.json", as_attachment=False)
 
 
 @app.route("/prc_text")
