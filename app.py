@@ -8,7 +8,7 @@ import os
 
 from prc import gen_prc
 
-VER = 'v1.9'
+VER = 'v2.0'
 
 
 if not os.path.exists('.env'):
@@ -188,6 +188,11 @@ def check_busy():
 @app.route("/prc_json")
 def send_prc_json():
     return send_file("prc.json", as_attachment=False)
+
+
+@app.route("/esb_data")
+def send_prc_json():
+    return send_file("esb_data.json", as_attachment=False)
 
 
 @app.route("/prc_text")
