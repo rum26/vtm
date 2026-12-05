@@ -1,14 +1,16 @@
+import time
+
 from flask import Flask, request, redirect, session, render_template, url_for, jsonify, send_file
 from datetime import datetime, timedelta
 from dotenv import load_dotenv
-from threading import Lock
+from threading import Lock, Thread
 import requests
 import json
 import os
 
 from prc import gen_prc
 
-VER = 'v2.0'
+VER = 'v2.1'
 
 
 if not os.path.exists('.env'):
@@ -84,31 +86,55 @@ def login():
     return render_template("login.html")
 
 
+def edit_msg(response):
+    text = escape_markdown_v2(response["text"])
+    message_id = response["msg_id"]
+    chat = response["chat"]
+
+    url = f"https://api.telegram.org/bot{TOKEN}/editMessageText"
+    chat_id = CHAT_VDS_ID if chat == "srv" else CHAT_MSG_ID
+
+    for _ in range(3):
+        try:
+            r = requests.post(
+                url,
+                data={
+                    "chat_id": chat_id,
+                    "message_id": message_id,
+                    "text": text,
+                    "parse_mode": "MarkdownV2",
+                },
+                timeout=20,
+            )
+            data = r.json()
+
+            if data.get("ok"):
+                return
+
+            retry_after = data.get("parameters", {}).get("retry_after")
+            print(data)
+
+            if retry_after:
+                time.sleep(retry_after)
+            else:
+                time.sleep(5)
+
+        except Exception as ex:
+            print(ex)
+            time.sleep(5)
+
+
 @app.route("/edit_message", methods=["POST"])
 def edit_message():
     response = request.get_json(silent=True)
-    text = response["text"]
-    message_id = response["msg_id"]
-    chat = response["chat"]
-    text = escape_markdown_v2(text)
 
-    url = f"https://api.telegram.org/bot{TOKEN}/editMessageText"
+    if response:
+        Thread(
+            target=edit_msg,
+            args=(response,),
+            daemon=True,
+        ).start()
 
-    if chat == "srv":
-        chat_id = CHAT_VDS_ID
-    else:
-        chat_id = CHAT_MSG_ID
-
-    requests.post(
-        url,
-        data={
-            "chat_id": chat_id,
-            "message_id": message_id,
-            "text": text,
-            "parse_mode": "MarkdownV2",
-        },
-        timeout=10,
-    )
     return jsonify({"status": "ok"}), 200
 
 
@@ -118,15 +144,19 @@ def send_message():
     text = response["text"]
     text = escape_markdown_v2(text)
     url = f"https://api.telegram.org/bot{TOKEN}/sendMessage"
-    response = requests.post(
-        url,
-        data={
-            "chat_id": CHAT_MSG_ID,
-            "text": text,
-            "parse_mode": "MarkdownV2",
-        },
-        timeout=10,
-    )
+    try:
+        response = requests.post(
+            url,
+            data={
+                "chat_id": CHAT_MSG_ID,
+                "text": text,
+                "parse_mode": "MarkdownV2",
+            },
+            timeout=10,
+        )
+    except Exception as ex:
+        print(ex)
+        return jsonify({"msg_id": False}), 200
 
     return jsonify({"msg_id": response.json()["result"]["message_id"]}), 200
 
